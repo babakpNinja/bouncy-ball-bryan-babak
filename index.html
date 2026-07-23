@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bouncy Balls — Bryan &amp; Babak</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      background: radial-gradient(1200px 800px at 50% -10%, #2a2350, #0d0b1e 60%, #07060f);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #e9e6ff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100%;
+      padding: 24px 16px 40px;
+    }
+    h1 {
+      font-size: clamp(20px, 4vw, 34px);
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+      background: linear-gradient(90deg, #b39dff, #7c5cff, #d6c2ff);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    p.sub { color: #a49dd0; font-size: 14px; margin-bottom: 18px; text-align: center; }
+    .stage {
+      position: relative;
+      width: min(92vw, 900px);
+      aspect-ratio: 3 / 2;
+      border-radius: 18px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.04), rgba(255,255,255,0.01));
+      border: 1px solid rgba(255,255,255,0.10);
+      box-shadow: 0 30px 80px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08);
+      overflow: hidden;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+    .controls { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+    button {
+      background: rgba(124,92,255,0.18);
+      color: #e9e6ff;
+      border: 1px solid rgba(124,92,255,0.5);
+      padding: 9px 16px;
+      border-radius: 10px;
+      font-size: 14px;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.05s ease;
+    }
+    button:hover { background: rgba(124,92,255,0.32); }
+    button:active { transform: translateY(1px); }
+    footer { margin-top: 22px; color: #6f6a97; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Bouncy Balls</h1>
+  <p class="sub">Two balls — <strong>Bryan</strong> &amp; <strong>Babak</strong> — bouncing with gravity. Click the arena to nudge them!</p>
+  <div class="stage">
+    <canvas id="c"></canvas>
+  </div>
+  <div class="controls">
+    <button id="kick">Kick 🦵</button>
+    <button id="reset">Reset ↺</button>
+    <button id="gravity">Toggle gravity 🌍</button>
+  </div>
+  <footer>Built by Ninja 🥷 · HTML5 canvas · deployed on Vercel</footer>
+
+  <script>
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+
+    // Handle high-DPI + responsive sizing.
+    let W = 0, H = 0, DPR = 1;
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      W = rect.width;
+      H = rect.height;
+      canvas.width = Math.round(W * DPR);
+      canvas.height = Math.round(H * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+
+    const GRAV = 0.45;      // gravity acceleration (px/frame^2)
+    const REST = 0.82;      // restitution (energy kept on bounce)
+    const AIR = 0.999;      // air drag
+    let gravityOn = true;
+
+    class Ball {
+      constructor(name, color, x, y, r) {
+        this.name = name;
+        this.color = color;
+        this.x = x; this.y = y; this.r = r;
+        this.vx = (Math.random() * 2 - 1) * 6;
+        this.vy = (Math.random() * 2 - 1) * 4;
+      }
+      step() {
+        if (gravityOn) this.vy += GRAV;
+        this.vx *= AIR; this.vy *= AIR;
+        this.x += this.vx; this.y += this.vy;
+
+        // Wall collisions with restitution.
+        if (this.x - this.r < 0) { this.x = this.r; this.vx = Math.abs(this.vx) * REST; }
+        if (this.x + this.r > W) { this.x = W - this.r; this.vx = -Math.abs(this.vx) * REST; }
+        if (this.y - this.r < 0) { this.y = this.r; this.vy = Math.abs(this.vy) * REST; }
+        if (this.y + this.r > H) {
+          this.y = H - this.r;
+          this.vy = -Math.abs(this.vy) * REST;
+          this.vx *= 0.98;   // rolling friction on the floor
+        }
+      }
+      draw() {
+        // Ball body with a soft radial shine.
+        const g = ctx.createRadialGradient(
+          this.x - this.r * 0.35, this.y - this.r * 0.4, this.r * 0.1,
+          this.x, this.y, this.r
+        );
+        g.addColorStop(0, "#ffffff");
+        g.addColorStop(0.18, this.color.light);
+        g.addColorStop(1, this.color.dark);
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+        ctx.fillStyle = g;
+        ctx.shadowColor = "rgba(0,0,0,0.35)";
+        ctx.shadowBlur = 18;
+        ctx.shadowOffsetY = 8;
+        ctx.fill();
+        ctx.shadowColor = "transparent";
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+
+        // Name label centered on the ball.
+        ctx.save();
+        ctx.font = `700 ${Math.round(this.r * 0.42)}px -apple-system, "Segoe UI", Roboto, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.lineWidth = Math.max(2, this.r * 0.06);
+        ctx.strokeStyle = "rgba(0,0,0,0.35)";
+        ctx.strokeText(this.name, this.x, this.y);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(this.name, this.x, this.y);
+        ctx.restore();
+      }
+    }
+
+    let balls = [];
+    function makeBalls() {
+      const r = Math.max(40, Math.min(W, H) * 0.13);
+      balls = [
+        new Ball("Bryan", { light: "#7aa2ff", dark: "#2c4bd6" }, W * 0.33, H * 0.3, r),
+        new Ball("Babak", { light: "#ff9ecb", dark: "#d63c86" }, W * 0.66, H * 0.4, r),
+      ];
+    }
+
+    // Elastic collision between the two equal-mass balls.
+    function collide(a, b) {
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy) || 0.001;
+      const minDist = a.r + b.r;
+      if (dist < minDist) {
+        const nx = dx / dist, ny = dy / dist;
+        // Separate so they don't overlap.
+        const overlap = (minDist - dist) / 2;
+        a.x -= nx * overlap; a.y -= ny * overlap;
+        b.x += nx * overlap; b.y += ny * overlap;
+        // Swap the velocity components along the normal (equal mass), scaled by restitution.
+        const va = a.vx * nx + a.vy * ny;
+        const vb = b.vx * nx + b.vy * ny;
+        a.vx += (vb - va) * nx * REST; a.vy += (vb - va) * ny * REST;
+        b.vx += (va - vb) * nx * REST; b.vy += (va - vb) * ny * REST;
+      }
+    }
+
+    function frame() {
+      ctx.clearRect(0, 0, W, H);
+      for (const ball of balls) ball.step();
+      if (balls.length === 2) collide(balls[0], balls[1]);
+      for (const ball of balls) ball.draw();
+      requestAnimationFrame(frame);
+    }
+
+    document.getElementById("kick").onclick = () => {
+      for (const b of balls) { b.vx += (Math.random() * 2 - 1) * 14; b.vy -= Math.random() * 16 + 6; }
+    };
+    document.getElementById("reset").onclick = () => makeBalls();
+    document.getElementById("gravity").onclick = () => { gravityOn = !gravityOn; };
+
+    // Nudge balls away from a click / tap.
+    canvas.addEventListener("pointerdown", (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      for (const b of balls) {
+        const dx = b.x - mx, dy = b.y - my;
+        const d = Math.hypot(dx, dy) || 1;
+        const power = Math.min(600, 40000 / d);
+        b.vx += (dx / d) * power * 0.05;
+        b.vy += (dy / d) * power * 0.05;
+      }
+    });
+
+    window.addEventListener("resize", () => { resize(); if (!balls.length) makeBalls(); });
+    resize();
+    makeBalls();
+    frame();
+  </script>
+</body>
+</html>
